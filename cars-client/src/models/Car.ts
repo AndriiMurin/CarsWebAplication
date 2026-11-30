@@ -9,6 +9,19 @@ export interface Car {
     productionDate: string;
     averageFuelConsumption: number;
     bodyType: number;
+    photos: CarPhoto[];
+    features: Feature[];
 }
 
-export type NewCar = Omit<Car, 'id'>
+export interface CarPhoto {
+    id: string;
+    url: string;
+    isMain: boolean;
+}
+
+export interface Feature {
+    id: string;
+    name: string;
+}
+
+export type NewCar = Omit<Car, 'id' | 'photos' | 'features'>;

@@ -1,33 +1,35 @@
 ﻿using Cars.Infrastructure;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cars.Application.Cars;
 
 public class Delete
 { 
-    public class Command : IRequest<bool>
+    public class Command : IRequest<List<string>?>
     {
         public Guid Id { get; set; }
     }
-    public class Handler : IRequestHandler<Command, bool>
+    public class Handler : IRequestHandler<Command, List<string>?>
     {
         private readonly DataContext _context;
         public Handler(DataContext context)
         {
             _context = context;
         }
-        public async Task<bool> Handle(Command request, CancellationToken cancellationToken)
+        public async Task<List<string>?> Handle(Command request, CancellationToken cancellationToken)
         {
-            var car = await _context.Cars.FindAsync(
-                new object[] { request.Id },
-                cancellationToken);
+            var car = await _context.Cars
+                .Include(car => car.Photos)
+                .FirstOrDefaultAsync(car => car.Id == request.Id, cancellationToken);
             if (car is null)
             {
-                return false;
+                return null;
             }
+            var photoFileNames = car.Photos.Select(photo => photo.FileName).ToList();
             _context.Cars.Remove(car);
             await _context.SaveChangesAsync(cancellationToken);
-            return true;
+            return photoFileNames;
         }
     }
 }

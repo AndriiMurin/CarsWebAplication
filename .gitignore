@@ -9,5 +9,7 @@
 
 node_modules/
 dist/
+Cars.API/wwwroot/uploads/cars/*
+!Cars.API/wwwroot/uploads/cars/.gitkeep
 .env
 .env.*

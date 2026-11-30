@@ -35,12 +35,29 @@ export default function CarCard({
 
   const isAdmin =
     user?.roles.includes('Admin') ?? false;
+  const mainPhoto = car.photos.find((photo) => photo.isMain) ?? car.photos[0];
 
   return (
-    <li>
+    <li className="car-card">
+      {mainPhoto && (
+        <Link to={`/cars/${car.id}`} className="car-card-photo-link">
+          <img
+            className="car-card-photo"
+            src={mainPhoto.url}
+            alt={`${car.brand} ${car.model}`}
+            loading="lazy"
+          />
+        </Link>
+      )}
       <strong>
         {car.brand} {car.model}
       </strong>
+
+      {car.features.length > 0 && (
+        <span className="car-card-feature-count">
+          {car.features.length} elementów wyposażenia
+        </span>
+      )}
 
       {' '}
       <Link to={`/cars/${car.id}`}>
