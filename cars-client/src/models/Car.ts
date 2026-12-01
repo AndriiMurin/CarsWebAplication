@@ -1,3 +1,6 @@
+import type { CarPhoto } from './CarPhoto';
+import type { Feature } from './Feature';
+
 export interface Car {
     id: string;
     brand: string;
@@ -13,15 +16,7 @@ export interface Car {
     features: Feature[];
 }
 
-export interface CarPhoto {
-    id: string;
-    url: string;
-    isMain: boolean;
-}
-
-export interface Feature {
-    id: string;
-    name: string;
-}
-
 export type NewCar = Omit<Car, 'id' | 'photos' | 'features'>;
+
+export const fuelTypeNames = ['Petrol', 'Diesel', 'Hybrid', 'Electric', 'LPG'];
+export const bodyTypeNames = ['Hatchback', 'Sedan', 'Kombi', 'SUV', 'Roadster'];

@@ -1,158 +1,94 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
-
-import type { Car } from "../models/Car";
-import { getCars, deleteCar } from "../services/carService";
-import { useCarUiStore } from "../store/useCarUiStore";
-import CarCard from "../components/CarCard";
-import { useAuthStore } from "../store/useAuthStore";
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import CarCard from '../components/CarCard';
+import { deleteCar, getCars } from '../services/carService';
+import { useAuthStore } from '../store/useAuthStore';
+import { useCarUiStore } from '../store/useCarUiStore';
+import { queryKeys } from '../queries/queryKeys';
 
 export default function CarsPage() {
-  const [cars, setCars] = useState<Car[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [deleteError, setDeleteError] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  // Stan interfejsu z Zustand
-  const searchTerm = useCarUiStore((state) => state.searchTerm);
-
-  const setSearchTerm = useCarUiStore((state) => state.setSearchTerm);
-
-  const showFavoritesOnly = useCarUiStore((state) => state.showFavoritesOnly);
-
-  const setShowFavoritesOnly = useCarUiStore(
-    (state) => state.setShowFavoritesOnly,
-  );
-
+  const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
-
-  const favoriteCarIdsByUser = useCarUiStore(
-    (state) => state.favoriteCarIdsByUser,
-  );
-
-  const favoriteCarIds = user ? (favoriteCarIdsByUser[user.id] ?? []) : [];
+  const searchTerm = useCarUiStore((state) => state.searchTerm);
+  const setSearchTerm = useCarUiStore((state) => state.setSearchTerm);
+  const showFavoritesOnly = useCarUiStore((state) => state.showFavoritesOnly);
+  const setShowFavoritesOnly = useCarUiStore((state) => state.setShowFavoritesOnly);
+  const favorites = useCarUiStore((state) => state.favoriteCarIdsByUser);
   const removeFavorite = useCarUiStore((state) => state.removeFavorite);
+  const favoriteCarIds = user ? favorites[user.id] ?? [] : [];
 
-  // Pobieranie samochodów z backendu
-  useEffect(() => {
-    const controller = new AbortController();
+  const { data: cars = [], isPending, isError, error } = useQuery({
+    queryKey: queryKeys.cars,
+    queryFn: ({ signal }) => getCars(signal),
+  });
 
-    async function loadCars() {
-      try {
-        const data = await getCars(controller.signal);
+  const deleteMutation = useMutation({
+    mutationFn: deleteCar,
+    onSuccess: (_data, deletedCarId) => {
+      if (user) removeFavorite(user.id, deletedCarId);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.cars });
+    },
+  });
 
-        if (!controller.signal.aborted) {
-          setCars(data);
-        }
-      } catch (caughtError) {
-        if (axios.isCancel(caughtError)) {
-          return;
-        }
-
-        if (!controller.signal.aborted) {
-          setError("Nie udało się pobrać samochodów.");
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadCars();
-
-    return () => controller.abort();
-  }, []);
-
-  // Usuwanie samochodu
-  async function handleDelete(id: string) {
-    const confirmed = window.confirm(
-      "Czy na pewno chcesz usunąć ten samochód?",
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setDeletingId(id);
-      setDeleteError("");
-
-      await deleteCar(id);
-
-      if (user) {
-        removeFavorite(user.id, id);
-      }
-
-      setCars((prevCars) => prevCars.filter((car) => car.id !== id));
-    } catch {
-      setDeleteError("Nie udało się usunąć samochodu.");
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
-  // Filtrowanie samochodów
   const normalizedSearch = searchTerm.trim().toLowerCase();
-
   const visibleCars = cars.filter((car) => {
-    const matchesSearch =
-      car.brand.toLowerCase().includes(normalizedSearch) ||
-      car.model.toLowerCase().includes(normalizedSearch);
-
-    const matchesFavorite =
-      !showFavoritesOnly || favoriteCarIds.includes(car.id);
-
+    const matchesSearch = car.brand.toLowerCase().includes(normalizedSearch)
+      || car.model.toLowerCase().includes(normalizedSearch);
+    const matchesFavorite = !showFavoritesOnly || favoriteCarIds.includes(car.id);
     return matchesSearch && matchesFavorite;
   });
 
-  if (loading) {
-    return <p>Ładowanie samochodów...</p>;
+  function handleDelete(id: string) {
+    if (!window.confirm('Czy na pewno chcesz usunąć ten samochód?')) return;
+    deleteMutation.mutate(id);
   }
 
-  if (error) {
-    return <p role="alert">{error}</p>;
+  if (isPending) return <p>Ładowanie samochodów...</p>;
+  if (isError) {
+    return <section><h1>Samochody</h1><p className="alert alert-danger">{error.message}</p></section>;
   }
 
   return (
-    <div>
-      <h1>Lista samochodów</h1>
-
+    <section>
+      <div className="d-flex justify-content-between align-items-center mb-4">
+        <h1 className="mb-0">Samochody</h1>
+        <Link className="btn btn-primary" to="/cars/new">Dodaj samochód</Link>
+      </div>
+      {deleteMutation.isError && <p className="alert alert-danger">{deleteMutation.error.message}</p>}
       <div className="cars-toolbar">
         <input
+          className="form-control"
           type="search"
           placeholder="Szukaj po marce lub modelu..."
+          aria-label="Szukaj samochodów"
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
         />
-
-        <label className="favorite-filter">
+        <label className="form-check d-flex align-items-center gap-2 mb-0">
           <input
+            className="form-check-input mt-0"
             type="checkbox"
             checked={showFavoritesOnly}
             onChange={(event) => setShowFavoritesOnly(event.target.checked)}
           />
-          Tylko ulubione
+          <span className="form-check-label">Tylko ulubione</span>
         </label>
       </div>
-
-      {deleteError && <p role="alert">{deleteError}</p>}
-
-      {cars.length === 0 ? (
-        <p>Brak samochodów.</p>
-      ) : visibleCars.length === 0 ? (
-        <p>Nie znaleziono pasujących samochodów.</p>
+      <p>Wyświetlono: {visibleCars.length} z {cars.length}</p>
+      {visibleCars.length === 0 ? (
+        <p>{cars.length === 0 ? 'Brak samochodów.' : 'Brak samochodów spełniających kryteria.'}</p>
       ) : (
-        <ul>
+        <ul className="list-unstyled cars-grid">
           {visibleCars.map((car) => (
             <CarCard
               key={car.id}
               car={car}
               onDelete={handleDelete}
-              deletingId={deletingId}
+              deleting={deleteMutation.isPending}
             />
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }

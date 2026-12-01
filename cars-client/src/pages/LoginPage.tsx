@@ -97,7 +97,7 @@ export default function LoginPage() {
           type="submit"
           disabled={isSubmitting}
         >
-          {isSubmitting ? 'Logowanie...' : 'Zaloguj'}
+          {isSubmitting ? 'Logowanie...' : 'Zaloguj się'}
         </button>
       </form>
 

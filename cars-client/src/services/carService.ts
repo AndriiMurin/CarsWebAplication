@@ -1,6 +1,9 @@
 
 import axios from 'axios';
-import type { Car, CarPhoto, Feature, NewCar } from '../models/Car';
+import type { Car } from '../models/Car';
+import type { CarFormValues } from '../models/CarFormValues';
+import type { CarPhoto } from '../models/CarPhoto';
+import type { Feature } from '../models/Feature';
 import { apiClient } from '../api/apiClient';
 
 function createServiceError(
@@ -48,7 +51,7 @@ export async function getCars(
 
     throw createServiceError(
       error,
-      'Nie udalo sie pobrac samochodow.',
+      'Nie udało się pobrać samochodów.',
     );
   }
 }
@@ -71,42 +74,34 @@ export async function getCarById(
 
     throw createServiceError(
       error,
-      'Nie udalo sie pobrac samochodu.',
+      'Nie udało się pobrać samochodu.',
     );
   }
 }
 
-export async function createCar(
-  car: NewCar,
-): Promise<Car> {
+export async function createCar(values: CarFormValues): Promise<Car> {
   try {
-    const response = await apiClient.post<Car>(
-      '/cars',
-      car,
-    );
-
-    return response.data;
+    const { featureIds, ...carData } = values;
+    const response = await apiClient.post<Car>('/cars', carData);
+    await updateCarFeatures(response.data.id, featureIds);
+    return await getCarById(response.data.id);
   } catch (error) {
     throw createServiceError(
       error,
-      'Nie udalo sie dodac samochodu.',
+      'Nie udało się utworzyć samochodu.',
     );
   }
 }
 
-export async function updateCar(
-  id: string,
-  car: NewCar,
-): Promise<void> {
+export async function updateCar(id: string, values: CarFormValues): Promise<void> {
   try {
-    await apiClient.put(
-      `/cars/${id}`,
-      car,
-    );
+    const { featureIds, ...carData } = values;
+    await apiClient.put(`/cars/${id}`, carData);
+    await updateCarFeatures(id, featureIds);
   } catch (error) {
     throw createServiceError(
       error,
-      'Nie udalo sie zaktualizowac samochodu.',
+      'Nie udało się zaktualizować samochodu.',
     );
   }
 }
@@ -121,7 +116,7 @@ export async function deleteCar(
   } catch (error) {
     throw createServiceError(
       error,
-      'Nie udalo sie usunac samochodu.',
+      'Nie udało się usunąć samochodu.',
     );
   }
 }

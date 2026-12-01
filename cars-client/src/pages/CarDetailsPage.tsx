@@ -1,241 +1,136 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
-import { Link, useParams } from "react-router";
-import type { Car } from "../models/Car";
-import { deleteCarPhoto, getCarById, uploadCarPhoto } from "../services/carService";
-import { useCarUiStore } from "../store/useCarUiStore";
-import { useAuthStore } from "../store/useAuthStore";
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
+import CarPhotoUpload from '../components/CarPhotoUpload';
+import { bodyTypeNames, fuelTypeNames } from '../models/Car';
+import { deleteCarPhoto, getCarById } from '../services/carService';
+import { queryKeys } from '../queries/queryKeys';
+import { useAuthStore } from '../store/useAuthStore';
+import { useCarUiStore } from '../store/useCarUiStore';
 
 export default function CarDetailsPage() {
   const { id } = useParams<{ id: string }>();
-
-  const [car, setCar] = useState<Car | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [photoError, setPhotoError] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
-
+  const carId = id ?? '';
+  const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
-  const favoriteCarIdsByUser = useCarUiStore(
-    (state) => state.favoriteCarIdsByUser,
-  );
-  const favoriteCarIds = user ? (favoriteCarIdsByUser[user.id] ?? []) : [];
-
+  const favorites = useCarUiStore((state) => state.favoriteCarIdsByUser);
   const toggleFavorite = useCarUiStore((state) => state.toggleFavorite);
+  const favoriteCarIds = user ? favorites[user.id] ?? [] : [];
+  const isAdmin = user?.roles.includes('Admin') ?? false;
 
-  useEffect(() => {
-    if (!id) return;
+  const carQuery = useQuery({
+    queryKey: queryKeys.car(carId),
+    queryFn: ({ signal }) => getCarById(carId, signal),
+    enabled: Boolean(id),
+  });
 
-    const controller = new AbortController();
+  const deletePhotoMutation = useMutation({
+    mutationFn: (photoId: string) => deleteCarPhoto(carId, photoId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.car(carId) }),
+  });
 
-    async function loadCar(carId: string) {
-      try {
-        const data = await getCarById(carId, controller.signal);
-
-        if (!controller.signal.aborted) {
-          setCar(data);
-          setError("");
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setError("Nie udało się pobrać samochodu.");
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadCar(id);
-
-    return () => controller.abort();
-  }, [id]);
-
-  const isFavorite = car !== null && favoriteCarIds.includes(car.id);
-  const isAdmin = user?.roles.includes("Admin") ?? false;
-
-  async function handleUpload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!id) return;
-
-    const file = photoInputRef.current?.files?.[0];
-    if (!file) {
-      setPhotoError("Wybierz zdjęcie.");
-      return;
-    }
-    if (file.size > 5_000_000) {
-      setPhotoError("Zdjęcie nie może przekraczać 5 MB.");
-      return;
-    }
-
-    setUploading(true);
-    setPhotoError("");
-    try {
-      const photo = await uploadCarPhoto(id, file);
-      setCar((current) => current
-        ? { ...current, photos: [...current.photos, photo] }
-        : current);
-      if (photoInputRef.current) photoInputRef.current.value = "";
-    } catch {
-      setPhotoError("Nie udało się przesłać zdjęcia.");
-    } finally {
-      setUploading(false);
+  function handleDeletePhoto(photoId: string) {
+    if (window.confirm('Czy na pewno chcesz usunąć to zdjęcie?')) {
+      deletePhotoMutation.mutate(photoId);
     }
   }
 
-  async function handleDeletePhoto(photoId: string) {
-    if (!id || !window.confirm("Czy usunąć to zdjęcie?")) return;
-
-    setDeletingPhotoId(photoId);
-    setPhotoError("");
-    try {
-      await deleteCarPhoto(id, photoId);
-      setCar((current) => current
-        ? { ...current, photos: current.photos.filter((photo) => photo.id !== photoId) }
-        : current);
-    } catch {
-      setPhotoError("Nie udało się usunąć zdjęcia.");
-    } finally {
-      setDeletingPhotoId(null);
-    }
+  if (!id) return <section><h1>Błąd</h1><p className="alert alert-danger">Brak identyfikatora samochodu.</p><Link to="/cars">Wróć do listy</Link></section>;
+  if (carQuery.isPending) return <p>Ładowanie samochodu...</p>;
+  if (carQuery.isError) {
+    return <section><h1>Błąd</h1><p className="alert alert-danger">{carQuery.error.message}</p><Link to="/cars">Wróć do listy</Link></section>;
   }
 
-  if (!id) {
-    return (
-      <div>
-        <p role="alert">Nie podano identyfikatora samochodu.</p>
-        <Link to="/cars">Powrót do listy</Link>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return <p>Ładowanie samochodu...</p>;
-  }
-
-  if (error || !car) {
-    return (
-      <div>
-        <p role="alert">{error || "Nie znaleziono samochodu."}</p>
-        <Link to="/cars">Powrót do listy</Link>
-      </div>
-    );
-  }
+  const car = carQuery.data;
+  const mainPhoto = car.photos.find((photo) => photo.isMain) ?? car.photos[0];
+  const isFavorite = favoriteCarIds.includes(car.id);
 
   return (
-    <div>
-      <h1>
-        {car.brand} {car.model}
-      </h1>
-
-      <section className="car-section" aria-labelledby="car-photos-title">
-        <h2 id="car-photos-title">Zdjęcia</h2>
-        {car.photos.length === 0 ? (
-          <p>Brak zdjęć tego samochodu.</p>
-        ) : (
-          <div className="car-photo-grid">
-            {car.photos.map((photo, index) => (
-              <div className="car-photo" key={photo.id}>
-                <img
-                  src={photo.url}
-                  alt={`${car.brand} ${car.model}, zdjęcie ${index + 1}`}
-                  loading="lazy"
-                />
-                <div className="car-photo-actions">
-                  {photo.isMain && <span>Zdjęcie główne</span>}
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      disabled={deletingPhotoId !== null || uploading}
-                      onClick={() => void handleDeletePhoto(photo.id)}
-                    >
-                      {deletingPhotoId === photo.id ? "Usuwanie..." : "Usuń zdjęcie"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <form className="car-photo-upload" onSubmit={(event) => void handleUpload(event)}>
-          <label htmlFor="car-photo-file">Dodaj zdjęcie (JPG, PNG lub WebP, do 5 MB)</label>
-          <input
-            id="car-photo-file"
-            ref={photoInputRef}
-            type="file"
-            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-            disabled={uploading}
-          />
-          <button type="submit" disabled={uploading}>
-            {uploading ? "Przesyłanie..." : "Prześlij zdjęcie"}
+    <section>
+      <div className="d-flex justify-content-between align-items-center mb-4">
+        <h1 className="mb-0">{car.brand} {car.model}</h1>
+        {user && (
+          <button
+            type="button"
+            className={isFavorite ? 'btn btn-warning' : 'btn btn-outline-warning'}
+            onClick={() => toggleFavorite(user.id, car.id)}
+          >
+            {isFavorite ? 'Ulubiony' : 'Dodaj do ulubionych'}
           </button>
-        </form>
-        {photoError && <p role="alert">{photoError}</p>}
-      </section>
-
-      <section className="car-section" aria-labelledby="car-features-title">
-        <h2 id="car-features-title">Wyposażenie</h2>
-        {car.features.length === 0 ? (
-          <p>Nie przypisano wyposażenia.</p>
-        ) : (
-          <ul className="car-feature-list">
-            {car.features.map((feature) => <li key={feature.id}>{feature.name}</li>)}
-          </ul>
         )}
-      </section>
+      </div>
 
-      <button
-        type="button"
-        className={
-          isFavorite ? "favorite-button active-favorite" : "favorite-button"
-        }
-        onClick={() => {
-          if (user) {
-            toggleFavorite(user.id, car.id);
-          }
-        }}
-      >
-        {isFavorite ? "Ulubiony" : "Ulubione"}
-      </button>
+      {deletePhotoMutation.isError && <p className="alert alert-danger">{deletePhotoMutation.error.message}</p>}
+      {mainPhoto ? (
+        <div className="mb-4">
+          <img className="img-fluid rounded shadow-sm car-main-photo" src={mainPhoto.url} alt={`${car.brand} ${car.model}`} />
+        </div>
+      ) : (
+        <div className="border rounded p-5 text-center bg-light mb-4">Brak zdjęcia</div>
+      )}
 
-      <p>
-        <strong>ID:</strong> {car.id}
-      </p>
-      <p>
-        <strong>Marka:</strong> {car.brand}
-      </p>
-      <p>
-        <strong>Model:</strong> {car.model}
-      </p>
-      <p>
-        <strong>Liczba drzwi:</strong> {car.doorsNumber}
-      </p>
-      <p>
-        <strong>Pojemność bagażnika:</strong> {car.luggageCapacity} l
-      </p>
-      <p>
-        <strong>Pojemność silnika:</strong> {car.engineCapacity} cm³
-      </p>
-      <p>
-        <strong>Rodzaj paliwa:</strong> {car.fuelType}
-      </p>
-      <p>
-        <strong>Data produkcji:</strong> {car.productionDate}
-      </p>
-      <p>
-        <strong>Średnie spalanie:</strong> {car.averageFuelConsumption} l/100 km
-      </p>
-      <p>
-        <strong>Typ nadwozia:</strong> {car.bodyType}
-      </p>
+      <div className="card mb-4">
+        <div className="card-body">
+          <h2 className="h5 mb-3">Dane samochodu</h2>
+          <dl className="row mb-0">
+            <dt className="col-sm-5">Marka</dt><dd className="col-sm-7">{car.brand}</dd>
+            <dt className="col-sm-5">Model</dt><dd className="col-sm-7">{car.model}</dd>
+            <dt className="col-sm-5">Liczba drzwi</dt><dd className="col-sm-7">{car.doorsNumber}</dd>
+            <dt className="col-sm-5">Pojemność bagażnika</dt><dd className="col-sm-7">{car.luggageCapacity} l</dd>
+            <dt className="col-sm-5">Pojemność silnika</dt><dd className="col-sm-7">{car.engineCapacity} cm³</dd>
+            <dt className="col-sm-5">Rodzaj paliwa</dt><dd className="col-sm-7">{fuelTypeNames[car.fuelType] ?? 'Nieznany'}</dd>
+            <dt className="col-sm-5">Data produkcji</dt><dd className="col-sm-7">{car.productionDate.substring(0, 10)}</dd>
+            <dt className="col-sm-5">Średnie spalanie</dt><dd className="col-sm-7">{car.averageFuelConsumption} l/100 km</dd>
+            <dt className="col-sm-5">Typ nadwozia</dt><dd className="col-sm-7">{bodyTypeNames[car.bodyType] ?? 'Nieznany'}</dd>
+          </dl>
+        </div>
+      </div>
 
-      <Link to={`/cars/${car.id}/edit`}>Edytuj</Link>
-      {" | "}
-      <Link to="/cars">Powrót do listy</Link>
-    </div>
+      <div className="card mb-4">
+        <div className="card-body">
+          <h2 className="h5">Wyposażenie</h2>
+          {car.features.length === 0 ? <p className="mb-0">Brak przypisanego wyposażenia.</p> : (
+            <div className="d-flex flex-wrap gap-2">
+              {car.features.map((feature) => <span className="badge text-bg-secondary" key={feature.id}>{feature.name}</span>)}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="card mb-4">
+        <div className="card-body">
+          <h2 className="h5 mb-3">Galeria zdjęć</h2>
+          {car.photos.length === 0 ? <p className="mb-0">Brak zdjęć samochodu.</p> : (
+            <div className="row g-3">
+              {car.photos.map((photo) => (
+                <div className="col-6 col-md-4 col-lg-3" key={photo.id}>
+                  <div className="card h-100">
+                    <img className="card-img-top car-gallery-photo" src={photo.url} alt={`Zdjęcie ${car.brand} ${car.model}`} />
+                    <div className="card-body p-2">
+                      {photo.isMain && <span className="badge text-bg-primary mb-2">Główne</span>}
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger w-100"
+                          disabled={deletePhotoMutation.isPending}
+                          onClick={() => handleDeletePhoto(photo.id)}
+                        >
+                          {deletePhotoMutation.isPending ? 'Usuwanie...' : 'Usuń'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <CarPhotoUpload carId={car.id} />
+      <div className="d-flex gap-2 mt-4">
+        <Link className="btn btn-primary" to={`/cars/${car.id}/edit`}>Edytuj</Link>
+        <Link className="btn btn-secondary" to="/cars">Wróć do listy</Link>
+      </div>
+    </section>
   );
 }
