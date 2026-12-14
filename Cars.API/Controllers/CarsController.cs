@@ -1,5 +1,6 @@
 ﻿using Cars.Application.Cars;
 using Cars.Domain;
+using Cars.Application.Common;
 using Cars.Application.Cars.DTOs;
 using Cars.Application.Cars.Mappers;
 using MediatR;
@@ -28,9 +29,10 @@ public class CarsController : BaseApiController
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<CarDto>>> GetCars()
+    public async Task<ActionResult<PagedResult<CarDto>>> GetCars(
+        [FromQuery] CarQueryParams parameters, CancellationToken cancellationToken)
     {
-        return await _sender.Send(new GetCarsList.Query());
+        return await _sender.Send(new GetCarsList.Query(parameters), cancellationToken);
     }
 
     [HttpGet("{id:guid}")]

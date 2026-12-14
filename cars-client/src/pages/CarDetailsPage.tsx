@@ -25,7 +25,10 @@ export default function CarDetailsPage() {
 
   const deletePhotoMutation = useMutation({
     mutationFn: (photoId: string) => deleteCarPhoto(carId, photoId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.car(carId) }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.car(carId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.cars }),
+    ]),
   });
 
   function handleDeletePhoto(photoId: string) {

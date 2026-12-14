@@ -1,6 +1,8 @@
 
 import axios from 'axios';
 import type { Car } from '../models/Car';
+import { carSearchParams, type CarQuery } from '../models/CarQuery';
+import type { PagedResult } from '../models/PagedResult';
 import type { CarFormValues } from '../models/CarFormValues';
 import type { CarPhoto } from '../models/CarPhoto';
 import type { Feature } from '../models/Feature';
@@ -35,12 +37,13 @@ function createServiceError(
 }
 
 export async function getCars(
+  query: CarQuery,
   signal?: AbortSignal,
-): Promise<Car[]> {
+): Promise<PagedResult<Car>> {
   try {
-    const response = await apiClient.get<Car[]>(
+    const response = await apiClient.get<PagedResult<Car>>(
       '/cars',
-      { signal },
+      { params: carSearchParams(query), signal },
     );
 
     return response.data;

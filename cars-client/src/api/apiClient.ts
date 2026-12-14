@@ -9,7 +9,6 @@ export const apiClient = axios.create({
   },
 });
 
-// Request interceptor
 apiClient.interceptors.request.use(
   (config) => {
     const user = useAuthStore.getState().user;
@@ -28,7 +27,6 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
-// Response interceptor
 apiClient.interceptors.response.use(
   (response) => {
     console.log(

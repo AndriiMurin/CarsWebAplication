@@ -22,7 +22,6 @@ export default function App() {
     <Routes>
       <Route element={<RootLayout />}>
 
-        {/* Publiczne strony */}
         <Route index element={<HomePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
@@ -31,7 +30,6 @@ export default function App() {
         <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="about" element={<AboutPage />} />
 
-        {/* Strony wymagające logowania */}
         <Route element={<ProtectedRoute />}>
           <Route path="cars">
             <Route index element={<CarsPage />} />
