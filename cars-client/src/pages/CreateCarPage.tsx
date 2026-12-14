@@ -31,10 +31,8 @@ export default function CreateCarPage() {
 
   const createMutation = useMutation({
     mutationFn: createCar,
-    onSuccess: async (car) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.cars });
-      navigate(`/cars/${car.id}`);
-    },
+    onSuccess: (car) => navigate(`/cars/${car.id}`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.cars }),
   });
 
   function onSubmit(values: CarFormValues) {

@@ -16,7 +16,10 @@ export default function CarPhotoUpload({ carId }: Props) {
   const uploadMutation = useMutation({
     mutationFn: (selectedFile: File) => uploadCarPhoto(carId, selectedFile),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.car(carId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.car(carId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.cars }),
+      ]);
       setFile(null);
       if (inputRef.current) inputRef.current.value = '';
     },

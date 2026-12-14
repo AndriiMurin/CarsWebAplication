@@ -39,7 +39,6 @@ public class AccountController : BaseApiController
             roles.ToArray());
     }
 
-    //Rejestracja
     [HttpPost("register")]
     public async Task<ActionResult> Register(RegisterDto dto)
     {
@@ -93,7 +92,6 @@ public class AccountController : BaseApiController
         });
     }
 
-    //Potwierdzenie adresu e-mail
     [HttpGet("confirm-email")]
     public async Task<ActionResult> ConfirmEmail(
         string userId,
@@ -132,7 +130,6 @@ public class AccountController : BaseApiController
         });
     }
 
-    //Logowanie
     [HttpPost("login")]
     public async Task<ActionResult<UserDto>> Login(LoginDto dto)
     {
@@ -160,7 +157,6 @@ public class AccountController : BaseApiController
         return Ok(await CreateUserDtoAsync(user));
     }
 
-    //Zapomniane hasło
     [HttpPost("forgot-password")]
     public async Task<ActionResult> ForgotPassword(ForgotPasswordDto dto)
     {
@@ -200,7 +196,6 @@ public class AccountController : BaseApiController
         });
     }
 
-    //Reset hasła
     [HttpPost("reset-password")]
     public async Task<ActionResult> ResetPassword(ResetPasswordDto dto)
     {

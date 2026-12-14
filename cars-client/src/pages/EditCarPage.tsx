@@ -48,12 +48,12 @@ export default function EditCarPage() {
 
   const updateMutation = useMutation({
     mutationFn: (values: CarFormValues) => updateCar(carId, values),
-    onSuccess: async () => {
+    onSuccess: () => navigate(`/cars/${carId}`),
+    onSettled: async (_data, error) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.cars }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.car(carId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.car(carId), refetchType: error ? 'none' : 'active' }),
       ]);
-      navigate(`/cars/${carId}`);
     },
   });
 
